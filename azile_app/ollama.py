@@ -218,7 +218,7 @@ def chat(
         "messages": messages,
         "stream": False,
         "keep_alive": "30m",
-        "options": {"temperature": 0, "num_predict": 300},
+        "options": {"temperature": 0, "num_predict": 512},
     }
     if schema is not None:
         body["format"] = schema

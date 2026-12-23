@@ -81,7 +81,8 @@ class LLMUnderstander:
                 "category": {"type": "string", "enum": self.config.categories.ids},
                 "topics": str_list([f.id for f in self.scenario.facts]),
                 "flags": str_list([f.id for f in self.config.understanding.flags]),
-                "reason": {"type": "string"},
+                # 理由が長すぎると出力が途中で切れて JSON が壊れるので、長さを制限する
+                "reason": {"type": "string", "maxLength": 80},
             },
             "required": ["category", "topics", "flags", "reason"],
         }
