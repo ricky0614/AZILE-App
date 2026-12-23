@@ -8,16 +8,15 @@ from __future__ import annotations
 
 import re
 import time
-from dataclasses import asdict
 from pathlib import Path
 from threading import Lock
 
+from azile.knowledge import load_all_scenarios, load_keywords
+from azile.models import ConsultantState, EvaluationResult, Stage, Turn
+from azile.session import Knowledge
 from azile_app import ollama as llm
-from azile_app.config import load_config
-from azile_app.models import State, Turn
-from azile_app.scenario import load_scenarios
-from azile_app.session import Session
-from azile_app.understanding import Understander
+from azile_app.session import AppSession
+from azile_app.understanding import Understander, Understanding, load_config
 from desktop import ollama_runtime
 from desktop.ollama_runtime import OllamaRuntime
 from desktop.settings import Settings
@@ -57,46 +56,74 @@ class Api:
         self._runtime = OllamaRuntime()
         self._lock = Lock()
         self._config = load_config()
-        self._scenarios = {s.id: s for s in load_scenarios()}
+        self._knowledge = Knowledge.load_default()
+        self._keywords = load_keywords()
+        self._scenarios = {s.id: s for s in load_all_scenarios()}
         self._chat = chat  # テスト用に LLM を差し替える
-        self._session: Session | None = None
+        self._session: AppSession | None = None
         self._mode = LEARNING
 
     # ---------------------------------------------------------------- 変換
 
-    def _state(self, state: State) -> dict:
+    @staticmethod
+    def _state(state: ConsultantState) -> dict:
         return {
-            "trust": round(state.trust),
-            "emotion": round(state.emotion),
-            "stage": state.stage,
-            "stage_name": self._config.dialogue.stage_name(state.stage),
+            "trust": state.trust,
+            "emotion": state.emotion,
+            "stage": state.stage.value,
+            "stage_name": state.stage.display_name,
             "turn": state.turn,
         }
 
-    def _turn(self, turn: Turn) -> dict:
-        u = turn.understanding
-        cats = self._config.categories
-        flags = {f.id: f.name for f in self._config.understanding.flags}
-        scenario = self._session.scenario if self._session else None
-        fact_topics = []
-        for fid in u.fact_ids:
-            fact = scenario.fact(fid) if scenario else None
-            fact_topics.append("・".join(fact.topics[:2]) if fact and fact.topics else fid)
+    def _turn(self, turn: Turn, u: Understanding) -> dict:
+        c = turn.classification
+        scenario = self._session.scenario
+        segments = []
+        for i, seg in enumerate(c.segments):
+            topics = []
+            for fid in (u.topics or [])[i] if u.topics and i < len(u.topics) else []:
+                fact = scenario.fact(fid)
+                topics.append("・".join(fact.topics[:2]) if fact and fact.topics else fid)
+            segments.append(
+                {
+                    "text": seg.text,
+                    "labels": [lbl.display_name for lbl in (seg.matched_labels or [seg.label])],
+                    "topics": topics,
+                }
+            )
         return {
             "index": turn.index,
             "user_text": turn.user_text,
             "reply": turn.reply,
-            "category": u.category,
-            "category_name": cats.get(u.category).name,
-            "flags": [flags.get(f, f) for f in u.flags],
-            "topics": fact_topics,
+            "label": c.label.value,
+            "label_name": c.label.display_name,
+            "labels": [lbl.display_name for lbl in (c.matched_labels or [c.label])],
+            "segments": segments,
             "reason": u.reason,
             "source": u.source,
-            "before": self._state(turn.before),
-            "after": self._state(turn.after),
-            "resistant": turn.after.stage == self._config.dialogue.resistant.id,
-            "revealed": len(turn.revealed),
-            "asked_too_early": turn.asked_too_early,
+            "before": self._state(turn.state_before),
+            "after": self._state(turn.state_after),
+            "resistant": turn.state_after.stage == Stage.RESISTANT,
+        }
+
+    def _turns(self, session: AppSession) -> list[dict]:
+        return [
+            self._turn(t, u) for t, u in zip(session.turns, session.understandings, strict=True)
+        ]
+
+    @staticmethod
+    def _evaluation(result: EvaluationResult) -> dict:
+        return {
+            "total": result.total,
+            "max_total": result.max_total,
+            "categories": [
+                {"key": c.key, "name": c.name, "score": c.score, "max": c.max_score}
+                for c in result.categories
+            ],
+            "feedback": [
+                {"kind": f.kind, "message": f.message, "turn_index": f.turn_index}
+                for f in result.feedback
+            ],
         }
 
     # ---------------------------------------------------------------- 一覧
@@ -113,10 +140,10 @@ class Api:
             for s in self._scenarios.values()
         ]
 
-    def categories(self) -> list[dict]:
+    def labels(self) -> list[dict]:
         return [
-            {"id": c.id, "name": c.name, "description": c.description}
-            for c in self._config.categories.items
+            {"id": d.label.value, "name": d.label.display_name, "description": d.description}
+            for d in self._config.labels
         ]
 
     # ---------------------------------------------------------------- 対話
@@ -133,11 +160,12 @@ class Api:
             understander = Understander(
                 self._config,
                 scenario,
+                self._keywords,
                 use_llm=self._settings.llm_enabled,
                 model=self._settings.llm_model,
                 chat=self._chat,
             )
-            self._session = Session(self._config, scenario, understander)
+            self._session = AppSession(scenario, self._knowledge, understander=understander)
             self._mode = mode
             return self.status()
 
@@ -149,7 +177,7 @@ class Api:
             if session.finished:
                 raise ValueError("やりとりの上限に達しました")
             turn = session.send(text)
-            return {"turn": self._turn(turn), "status": self.status()}
+            return {"turn": self._turn(turn, session.understandings[-1]), "status": self.status()}
 
     def status(self) -> dict:
         session = self._require_session()
@@ -166,7 +194,7 @@ class Api:
             "state": self._state(session.state),
             "max_turns": session.max_turns,
             "finished": session.finished,
-            "turns": [self._turn(t) for t in session.turns],
+            "turns": self._turns(session),
             "understanding_error": session.understander.last_error,
         }
 
@@ -175,14 +203,15 @@ class Api:
             session = self._require_session()
             if not session.turns:
                 raise ValueError("まだ発言がありません")
-            initial = session.turns[0].before
+            initial = session.turns[0].state_before
             return {
-                "evaluation": asdict(session.evaluate()),
-                "history": [self._state(initial)] + [self._state(t.after) for t in session.turns],
-                "turns": [self._turn(t) for t in session.turns],
+                "evaluation": self._evaluation(session.evaluate()),
+                "history": [self._state(initial)]
+                + [self._state(t.state_after) for t in session.turns],
+                "turns": self._turns(session),
             }
 
-    def _require_session(self) -> Session:
+    def _require_session(self) -> AppSession:
         if self._session is None:
             raise ValueError("練習が始まっていません")
         return self._session

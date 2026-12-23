@@ -1,36 +1,43 @@
-# 仕様書が届いたときの直し方
+# 仕様が変わったときの直し方
 
-発話カテゴリ・評価ルールは仮決めです。正式な仕様が届いたら、次の手順で YAML を直します。
-プログラム（`azile_app/`）を直す必要は、基本的にありません。
+AZILE-App は、入力の理解（AI）以外を AZILE 本体と共有しています。
+仕様書の内容は、まず AZILE 本体に反映し、それを取り込みます。
 
-## 発話カテゴリが届いた
+## 阿部担当（シナリオ・辞書・評価ルール）
 
-1. `config/categories.yaml` のカテゴリを差し替える
-   - `description` が AI の判定の精度を決める。「何を含み、何を含まないか」を具体的に書く。
-     紛らわしいカテゴリ同士は、違いを両方の説明に書く
-   - `examples` に典型的な発言を 2〜3 個
-   - `effect`（信頼度・感情の増減）、`reactions`（相談者の反応の文の種類）、`asks`、`volunteer` を決める
-   - `fallback`（どれにも当たらないときのカテゴリ）を決める
-2. `config/evaluation.yaml` で古いカテゴリ id を使っている箇所を直す（`pytest` が見つける）
-3. `config/understanding.yaml` の `fallback.categories`（AI が使えないときの簡易判定）を直す
-4. `tests/cases/understanding.yaml` の正解を新しいカテゴリに直し、例文を足す
-5. `pytest`、そのあと `python scripts/check_understanding.py`（または Actions の `understanding`）で正答率を確かめる
+仕様書: 「阿部担当範囲 仕様書 シナリオ・辞書・評価ルール」
 
-シナリオの `responses` のキー（`empathy` `probe` `advice` `criticism` `default` など）は
-「相談者の反応の種類」で、カテゴリとは別です。新しいカテゴリでも `reactions` で既存のキーを指定できます。
-新しい反応の種類が必要なら、各シナリオの `responses` にキーを足します。
+| 仕様書の項目 | AZILE-App での扱い |
+| --- | --- |
+| 3. シナリオ（facts・topics・min_trust・short・follow_up・hold・again・volunteer） | `data/scenarios/*.yaml` を AZILE から取り込み、AZILE の Responder で使う。AI には facts の id・topics・本文の冒頭を渡し、尋ねている事情を選ばせる。`background` は AI にも渡さない |
+| 3.3 topics の最長一致・YAML 順 | AI が使えないときの選び方（AZILE と同じ）。AI のときは AI が選び、話すかどうかは min_trust 等のルールで決まる |
+| 4. 辞書（6 ラベル・priority） | ラベルは同じ 6 種類。AI へのラベルの説明は `config/understanding.yaml` に、辞書の定義（`docs/classification_rules.md`）と同じ意味で書く。主ラベルは `keywords.yaml` の priority で決める。AI が使えないときは辞書そのもので分類する |
+| 5. 評価（5 項目 × 20 点、文単位、good_requires、各種フィードバック） | `data/evaluation_rules.yaml` と AZILE の Evaluator をそのまま使う |
+| 6.1 実行時に LLM を使わない | AZILE 本体の条件。AZILE-App は「入力の理解を AI にする」版として作っているので、**入力の理解だけ** AI を使う。返答・状態変化・評価には使わない。AI を切っても AZILE と同じ動作になる |
+| 7. 確認方法（tests/cases/*.yaml） | `tests/engine/` に取り込んで毎回実行。さらに AZILE-App 側で「AI を使わないとき AZILE と同じ返答・点数になる」ことを評価対話ケースで確認 |
 
-## 評価ルールが届いた
+### 手順
 
-`config/evaluation.yaml` を直します。書ける条件と採点の種類はファイルの先頭に書いてあります。
+1. AZILE 本体でシナリオ・辞書・評価ルールを直し、AZILE の `pytest` を通して main にマージする
+2. AZILE-App で取り込む
 
-- 採点項目（`criteria`）: `count`（条件に合う発言の数）、`revealed`（引き出せた事情の割合）、`trust`（最後の信頼度）
-- 減点（`penalties`）、発言ごとのコメント（`turn_feedback`）、全体のコメント（`summary`）
+   ```bash
+   python scripts/sync_engine.py ../AZILE
+   pytest
+   ```
 
-条件（`match`）で使える項目が足りないとき（例:「直前の相談者の発言が○○のとき」）は、
-`azile_app/evaluator.py` の `matches` に項目を足し、`MATCH_KEYS` に名前を加えます。
+3. 辞書の**ラベルの意味**（どんな発言をどのラベルにするか）が変わったときは、
+   `config/understanding.yaml` の `labels` の説明・例も同じ意味に直す
+4. 本物の AI で一致率を確かめる（`python scripts/check_understanding.py` か Actions の `understanding`）。
+   正解は AZILE の `tests/cases/classification.yaml` と `scenario_topic_checks.yaml`
 
-## AI に新しい観点を判定させたい
+## AI への指示を改善したいとき
 
-`config/understanding.yaml` の `flags` に足します（例: `praise: 褒めている`）。
-評価（`flag:`）や状態の変化（`dialogue.yaml` の `flag_effects`）からすぐ使えます。
+`config/understanding.yaml` の `labels`（説明・例）と `prompt` を直し、一致率を比べます。
+AZILE の分類ケースで間違えた例を、説明の「ただし〜」や `examples` に足すのが効果的です。
+
+## ほかの担当の仕様
+
+対話設計（`data/dialogue_rules.yaml`）・返答（`azile/responder.py`）なども AZILE 本体で直し、同じ手順で取り込みます。
+ラベルの種類そのもの（`azile/models.py` の `Label`）が変わったときは、`config/understanding.yaml` の
+`labels` を同じ種類にそろえます（足りないと起動時とテストでエラーになります）。

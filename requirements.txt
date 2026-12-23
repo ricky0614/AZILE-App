@@ -1,1 +1,2 @@
 pyyaml>=6.0
+janome>=0.5   # AI が使えないときの辞書（AZILE 本体の分類器）

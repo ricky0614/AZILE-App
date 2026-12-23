@@ -1,4 +1,7 @@
-"""config/ と scenarios/ の場所（アプリにまとめたときは PyInstaller の展開先）。"""
+"""config/ の場所（アプリにまとめたときは PyInstaller の展開先）。
+
+シナリオ・辞書・評価ルール（data/）は AZILE 本体の azile/knowledge.py が読む。
+"""
 
 from __future__ import annotations
 
@@ -15,7 +18,3 @@ def data_root() -> Path:
 
 def config_dir() -> Path:
     return data_root() / "config"
-
-
-def scenarios_dir() -> Path:
-    return data_root() / "scenarios"

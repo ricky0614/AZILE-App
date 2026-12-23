@@ -226,7 +226,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .chip.topic { background: transparent; border: 1px solid var(--line); }
 .chip.muted-chip { background: transparent; color: var(--muted); border: 1px dashed var(--line); }
 .cues .reason { margin-top: 4px; font-size: 0.85em; color: var(--muted); }
-.penalty { display: flex; justify-content: space-between; margin-top: 10px; color: var(--warn); font-size: 0.95em; }
+.cues .seg { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 4px; }
+.cues .seg-no { font-size: 0.8em; color: var(--muted); margin-right: 2px; }
 .ai-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 0.75em;
   border: 1px solid var(--line); color: var(--muted); vertical-align: 1px; }
 .rule-reply { margin-top: 6px; font-size: 0.85em; color: var(--muted); }

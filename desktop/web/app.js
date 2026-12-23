@@ -121,7 +121,7 @@ function renderLlm(st) {
     text = pull.error || `AI のモデル（${st.model}）を最初に一度だけダウンロードしてください（約 3 GB、インターネット接続が必要）。`;
     cls = "warn";
   } else {
-    text = st.enabled ? `準備OK：${st.model} であなたの発言を理解します。` : `使えます（${st.model}）。チェックを入れると有効になります（今は簡易判定）。`;
+    text = st.enabled ? `準備OK：${st.model} であなたの発言を理解します。` : `使えます（${st.model}）。チェックを入れると有効になります（今は辞書で判定）。`;
     cls = "ok";
   }
   status.textContent = text;
@@ -158,13 +158,22 @@ function consultantMessage(name, turn) {
   return message(name, turn.reply, `consultant${turn.resistant ? " resistant" : ""}`);
 }
 
-// 発言をどう理解したか（カテゴリ・補助の観点・尋ねた話題）と、相談者の状態の変化
+// 発言をどう理解したか（文ごとのラベル・尋ねた事情）と、相談者の状態の変化
 function turnCues(turn) {
   const cues = el("div", { class: "cues" });
-  cues.append(el("span", { class: "chip", text: turn.category_name }));
-  for (const name of turn.flags) cues.append(el("span", { class: "chip warn", text: name }));
-  for (const name of turn.topics) cues.append(el("span", { class: "chip topic", text: `話題：${name}` }));
-  if (turn.source !== "llm") cues.append(el("span", { class: "chip muted-chip", text: "簡易判定" }));
+  // 文ごとのラベル（複数の文があるときは「1文目：」と書く）と、尋ねていると判断した事情
+  const many = turn.segments.length > 1;
+  turn.segments.forEach((seg, i) => {
+    const row = el("div", { class: "seg" });
+    if (many) row.append(el("span", { class: "seg-no", text: `${i + 1}文目` }));
+    for (const name of seg.labels) {
+      const warn = name === "助言" || name === "否定・批判";
+      row.append(el("span", { class: `chip${warn ? " warn" : ""}`, text: name }));
+    }
+    for (const name of seg.topics) row.append(el("span", { class: "chip topic", text: `話題：${name}` }));
+    cues.append(row);
+  });
+  if (turn.source !== "llm") cues.append(el("span", { class: "chip muted-chip", text: "辞書で判定" }));
   cues.append(el("br"));
   const dt = turn.after.trust - turn.before.trust;
   const de = turn.after.emotion - turn.before.emotion;
@@ -201,7 +210,7 @@ function renderDialogue() {
     log.append(consultantMessage(st.scenario.consultant_name, t));
   }
   if (st.understanding_error) {
-    log.append(el("p", { class: "notice", text: "AI が応答しなかったため、直前の発言は簡易判定で理解しました。ホーム画面の「AI による発言の理解」を確認してください。" }));
+    log.append(el("p", { class: "notice", text: "AI が応答しなかったため、直前の発言は辞書（AZILE と同じ分類）で判定しました。ホーム画面の「AI による発言の理解」を確認してください。" }));
   }
   if (st.finished) {
     log.append(el("p", { class: "notice", text: "やりとりの上限に達しました。「終了して評価を見る」から振り返りましょう。" }));
@@ -279,16 +288,12 @@ function renderResult(data) {
 
   const cats = $("res-categories");
   cats.replaceChildren();
-  for (const c of ev.criteria) {
+  for (const c of ev.categories) {
     const fill = el("div", { class: "meter-fill" });
     fill.style.width = `${(c.score / c.max) * 100}%`;
     cats.append(el("div", { class: "cat" },
       el("div", { class: "meter-label" }, el("span", { text: c.name }), el("span", { text: `${c.score} / ${c.max}` })),
       el("div", { class: "meter" }, fill)));
-  }
-  for (const p of ev.penalties) {
-    cats.append(el("div", { class: "penalty" },
-      el("span", { text: `${p.name}（${p.count} 回）` }), el("span", { text: `−${p.points}` })));
   }
 
   const chart = $("res-chart");

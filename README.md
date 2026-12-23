@@ -1,57 +1,46 @@
 # AZILE-App
 
 相談対応（傾聴）トレーニング用の対話アプリです。システムが相談者役、ユーザーが聞き手役になります。
-ダウンロードして使えるデスクトップアプリ（Windows / Mac）として配布します。
+ダウンロードして使えるデスクトップアプリとして配布します（いまは Windows。Mac は完成が近づいてから）。
 
-## AZILE / AZILE-desktop との違い
+## AZILE 本体との違い
 
-| | 入力の理解（聞き手の発言） | 出力（相談者の返答） |
+| | 入力の理解（聞き手の発言） | 状態の変化・相談者の返答・評価 |
 | --- | --- | --- |
-| AZILE / AZILE-desktop | ルール（キーワード） | ルールで選んだ文（desktop は任意で LLM が言い換え） |
-| **AZILE-App** | **LLM** が分類・話題・観点を判定 | **事前に用意した文**から、判定結果と信頼度に応じて選ぶ |
+| AZILE 本体 | 辞書（`data/keywords.yaml`）で文ごとに分類 | ルール（`data/*.yaml`） |
+| **AZILE-App** | **AI（ローカル LLM）** が文ごとに分類し、尋ねている事情も判断 | **AZILE 本体と同じ**処理とルール |
 
-LLM は返答の文を作りません。相談者が何を話すか（どの事情を明かすか）は、シナリオに書いた文と
-信頼度のルールで決まります。信頼されると、隠していた事情も話すようになります。
+AI は返答の文を作りません。相談者の返答はシナリオに用意した文から選ばれ、信頼度が足りなければ
+隠している事情ははぐらかします（AZILE と同じ）。AI が使えないときは AZILE と同じ辞書で判定します。
 
 ## 仕組み
 
 ```
 聞き手の発言
-  │
-  ▼ 入力の理解（LLM: azile_app/understanding.py）
-  │   カテゴリ: 共感 / 深掘り質問 / 問いかけ / その他       ← config/categories.yaml
-  │   話題: 相談者のどの事情について尋ねているか            ← scenarios/*.yaml の facts
-  │   補助の観点: 助言している / 責めている                   ← config/understanding.yaml
-  ▼ 状態の変化（azile_app/dialogue.py）
-  │   信頼度・感情・段階（様子見 → 打ち明け → 本音 / 反発）  ← config/dialogue.yaml
-  ▼ 返答の選択（azile_app/responder.py）
-  │   聞かれた事情を、信頼度が足りれば話す・足りなければはぐらかす ← scenarios/*.yaml
-  ▼ 評価（azile_app/evaluator.py）                            ← config/evaluation.yaml
+  │  文に分ける（AZILE と同じ split_sentences）
+  ▼ 入力の理解 ─ AI（azile_app/understanding.py, config/understanding.yaml）
+  │   文ごとのラベル: 共感・受容 / 確認・言い換え / 掘り下げ質問 / 助言 / 否定・批判 / その他
+  │   文ごとの尋ねている事情: シナリオの facts の id
+  │   （AI が使えないとき: AZILE の辞書 data/keywords.yaml と話題語 topics）
+  ▼ ここから先は AZILE 本体（azile/）と同じ
+  │   状態の変化     data/dialogue_rules.yaml
+  │   相談者の返答   data/scenarios/*.yaml（facts・min_trust・hold・again・short …）
+  ▼   評価           data/evaluation_rules.yaml（文単位・5 項目 × 20 点）
 ```
 
-LLM が使えないとき（モデル未導入・時間切れなど）は、言葉の一致だけで判定する簡易判定に自動で切り替わります。
+`azile/`・`data/`・`tests/engine/` は AZILE 本体からの取り込みです（`ENGINE_SOURCE.txt` に版を記録）。
+**直接編集せず**、AZILE 本体で直してから取り込みます。
 
-詳しくは [docs/architecture.md](docs/architecture.md)。
+```bash
+python scripts/sync_engine.py ../AZILE   # AZILE 本体のチェックアウトから取り込む
+```
 
-## 仕様を変えるとき（発話カテゴリ・評価ルールは協議中）
-
-**カテゴリや評価ルールは仮決めです。** 仕様書が届いたら、プログラムではなく YAML を直します。
-
-| 届いた仕様 | 直すファイル |
-| --- | --- |
-| 発話カテゴリ | `config/categories.yaml`（＋ `evaluation.yaml` の参照、`tests/cases/understanding.yaml` の正解） |
-| 評価ルール | `config/evaluation.yaml` |
-| 状態の変化（信頼度の増減など） | `config/dialogue.yaml` |
-| AI への指示・補助の観点 | `config/understanding.yaml` |
-| 相談者（シナリオ） | `scenarios/*.yaml`（書き方は [docs/scenario_guide.md](docs/scenario_guide.md)） |
-
-手順は [docs/spec_change_guide.md](docs/spec_change_guide.md)。直したら `pytest` を実行すると、
-書き間違い（存在しないカテゴリを評価ルールで使っている など）が見つかります。
+詳しくは [docs/architecture.md](docs/architecture.md)、仕様が変わったときの直し方は
+[docs/spec_change_guide.md](docs/spec_change_guide.md)。
 
 ## ダウンロード（使う人向け）
 
-1. GitHub の **Actions** → 最新の `build` → **Artifacts** から `AZILE-App-windows` か `AZILE-App-macos`
-   （タグ `v*` を付けたときは **Releases** にも載ります）
+1. GitHub の **Actions** → 最新の `build` → **Artifacts** から `AZILE-App-windows`
 2. 開き方は zip 内の `README.txt`（[docs/README.txt](docs/README.txt)）
 3. ホーム画面の「AI による発言の理解」で、初回だけモデルをダウンロード（約 3GB）
    - AI の実行エンジン（Ollama）はアプリに同梱。別のインストールは不要
@@ -61,27 +50,27 @@ LLM が使えないとき（モデル未導入・時間切れなど）は、言�
 
 ```bash
 pip install -r requirements-dev.txt   # Python 3.11 以上
-pytest                                # テスト（AI は使わない）
+pytest                                # テスト（AI は使わない。AZILE 本体のテストも含む）
 ruff check . && ruff format .         # リント・整形
 
 python -m desktop --browser           # 画面をブラウザで確認（pywebview 不要）
 python -m desktop --selftest          # 画面なしで全シナリオを動かして確認
-python scripts/check_understanding.py # 本物の AI で理解の正答率を測る（Ollama が必要）
+python scripts/check_understanding.py # 本物の AI で、AZILE の正解との一致率を測る（Ollama が必要）
 
 pip install -r requirements-app.txt   # アプリとして動かす・ビルドする場合
 python -m desktop                     # ウィンドウで起動
 pyinstaller azile.spec --noconfirm    # dist/ にアプリを作る
 ```
 
-AI の正答率は GitHub の Actions → `understanding` → Run workflow でも測れます（モデルを選べます）。
+AI の一致率は GitHub の Actions → `understanding` → Run workflow でも測れます（モデルを選べます）。
 
 ## 構成
 
 | パス | 内容 |
 | --- | --- |
-| `azile_app/` | 対話エンジン（理解・状態・返答・評価） |
-| `config/` | ルール（カテゴリ・状態の変化・評価・AI への指示） |
-| `scenarios/` | 相談者 |
+| `azile_app/` | AI による入力の理解（`understanding.py`）、AZILE の Session への組み込み（`session.py`）、Ollama との通信 |
+| `config/understanding.yaml` | AI へのラベルの説明・指示 |
+| `azile/` `data/` | AZILE 本体のエンジンとデータ（取り込み。直接編集しない） |
 | `desktop/` | アプリ（画面・API・同梱 AI の起動） |
-| `tests/` | テスト。`tests/cases/understanding.yaml` は AI の理解の例文と正解 |
-| `scripts/` | AI の正答率の測定、同梱する Ollama の取得 |
+| `tests/` | AZILE-App のテスト。`tests/engine/` は AZILE 本体のテスト（取り込み） |
+| `scripts/` | AZILE 本体の取り込み、AI の一致率の測定、同梱する Ollama の取得 |

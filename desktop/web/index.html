@@ -45,9 +45,9 @@
           <input id="llm-enabled" type="checkbox">
           <span>あなたの発言の意味を、アプリに入っている AI で理解する（おすすめ）</span>
         </label>
-        <p class="muted">AI があなたの発言を「共感」「深掘り質問」などに分類し、何について尋ねているかを判断します。
+        <p class="muted">AI があなたの発言を文ごとに「共感・受容」「掘り下げ質問」などに分類し、何について尋ねているかを判断します。
           相談者の返答は、その結果と信頼度に応じて、あらかじめ用意した言葉から選ばれます。
-          AI が使えないときは、言葉の一致だけで判断する簡易判定になります（精度は下がります）。会話の内容はインターネットに送信しません。</p>
+          AI が使えないときは、AZILE と同じ辞書（キーワード）で判定します。会話の内容はインターネットに送信しません。</p>
         <p id="llm-status" class="llm-status" aria-live="polite"></p>
         <form id="llm-proxy" class="llm-proxy" hidden>
           <p>このネットワークでは、インターネットに出るときにログインが必要です（プロキシ <span id="llm-proxy-host"></span>）。
@@ -118,7 +118,7 @@
     <header>
       <p class="eyebrow" id="res-scenario"></p>
       <h1>評価と振り返り</h1>
-      <p class="muted">評価は、AI による発言の理解と採点ルールに基づきます（ルールは仮決めです）。</p>
+      <p class="muted">評価は、AI による発言の分類と AZILE の採点ルールに基づきます。</p>
     </header>
 
     <div class="score-grid">

@@ -1,4 +1,4 @@
-# テストと、Windows / Mac 用アプリ（zip）の自動ビルド
+# テストと、Windows 用アプリ（zip）の自動ビルド（Mac は完成が近づいてから）
 # - push / PR ごと: テスト、両OSでビルドして動作確認（selftest）、zip を Actions の成果物に保存
 # - v で始まるタグ（例: v0.1.0）を push: さらに GitHub のリリースに zip を載せる
 name: build
@@ -50,8 +50,10 @@ jobs:
         include:
           - os: windows-latest
             artifact: AZILE-App-windows
-          - os: macos-latest  # Apple Silicon（M1 以降）の Mac 用
-            artifact: AZILE-App-macos
+          # Mac は完成が近づいてからビルドする（それまでは Windows だけ）。
+          # 再開するときは次の 2 行のコメントを外す
+          # - os: macos-latest  # Apple Silicon（M1 以降）の Mac 用
+          #   artifact: AZILE-App-macos
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -149,4 +151,4 @@ jobs:
         run: |
           gh release create "${GITHUB_REF_NAME}" artifacts/*/*.zip \
             --repo "${GITHUB_REPOSITORY}" --title "AZILE-App ${GITHUB_REF_NAME}" \
-            --notes "Windows: AZILE-App-windows.zip / Mac（Apple Silicon）: AZILE-App-macos.zip。開き方は zip 内の README.txtを参照。"
+            --notes "Windows: AZILE-App-windows.zip（Mac 版があれば AZILE-App-macos.zip）。開き方は zip 内の README.txt を参照。"

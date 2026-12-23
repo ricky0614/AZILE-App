@@ -1,8 +1,20 @@
-import json
+"""入力の理解（AI の出力の扱い・辞書への切り替え）。本物の AI は使わない。"""
+
+import shutil
 
 import pytest
+import yaml
 
-from azile_app.understanding import KeywordUnderstander, LLMUnderstander, Understander
+from azile.classifier import Classifier
+from azile.models import Label
+from azile_app.paths import config_dir
+from azile_app.understanding import (
+    ConfigError,
+    LLMUnderstander,
+    Understander,
+    load_config,
+)
+from tests.conftest import llm_reply
 
 
 @pytest.fixture
@@ -10,94 +22,105 @@ def work(scenarios):
     return scenarios["work_stress"]
 
 
-def test_prompt_lists_categories_flags_and_topics(config, work):
-    prompt = LLMUnderstander(config, work).system_prompt()
-    for c in config.categories.items:
-        assert c.id in prompt and c.description[:10] in prompt
-    for f in config.understanding.flags:
-        assert f.id in prompt
+@pytest.fixture
+def llm(config, work, keywords):
+    return LLMUnderstander(config, work, keywords)
+
+
+def test_config_has_every_azile_label(config):
+    assert {d.label for d in config.labels} == set(Label)
+
+
+def test_config_rejects_unknown_or_missing_labels(tmp_path):
+    d = tmp_path / "config"
+    shutil.copytree(config_dir(), d)
+    path = d / "understanding.yaml"
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    raw["labels"] = raw["labels"][:-1]
+    path.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+    with pytest.raises(ConfigError, match="other"):
+        load_config(path)
+    raw["labels"].append({"id": "question", "description": "x"})
+    path.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+    with pytest.raises(ConfigError, match="question"):
+        load_config(path)
+
+
+def test_prompt_lists_labels_and_facts(llm, config, work):
+    prompt = llm.system_prompt()
+    for d in config.labels:
+        assert f"- {d.label.value}（{d.label.display_name}）" in prompt
     for fact in work.facts:
-        assert fact.id in prompt
-    assert "{categories}" not in prompt
+        assert f"- {fact.id}:" in prompt
+    assert "{labels}" not in prompt and "{facts}" not in prompt
+    assert work.background[:30] not in prompt  # 背景は AI にも渡さない（facts にした分だけ使う）
 
 
-def test_messages_include_recent_conversation(config, work):
-    msgs = LLMUnderstander(config, work).messages(
-        "それはいつからですか？", [("聞き手", "大変ですね"), ("相談者", "毎日残業なんです")]
+def test_messages_number_each_sentence_and_include_history(llm, work):
+    msgs = llm.messages(
+        ["大変ですね。", "いつからですか？"], [("聞き手", "こんにちは"), ("相談者", "はい")]
     )
     user = msgs[-1]["content"]
-    assert "毎日残業なんです" in user and "それはいつからですか？" in user
-    assert work.opening in user  # 最初のひと言も文脈に入る
+    assert "1. 大変ですね。\n2. いつからですか？" in user
+    assert work.opening in user and "相談者: はい" in user
 
 
-def test_schema_restricts_ids(config, work):
-    schema = LLMUnderstander(config, work).schema()
-    assert schema["properties"]["category"]["enum"] == config.categories.ids
-    assert "since" in schema["properties"]["topics"]["items"]["enum"]
+def test_schema_fixes_the_number_of_sentences(llm, work):
+    schema = llm.schema(2)
+    segs = schema["properties"]["segments"]
+    assert segs["minItems"] == segs["maxItems"] == 2
+    item = segs["items"]["properties"]
+    assert item["labels"]["items"]["enum"] == [x.value for x in Label]
+    assert item["topics"]["items"]["enum"] == [f.id for f in work.facts]
 
 
-def test_llm_result_is_parsed_and_unknown_ids_are_dropped(config, work):
-    calls = []
-
-    def chat(model, messages, schema=None, timeout=None):
-        calls.append((model, schema))
-        return json.dumps(
-            {
-                "category": "deep_question",
-                "topics": ["since", "nope"],
-                "flags": ["advice", "x"],
-                "reason": "r",
-            }
-        )
-
-    u = LLMUnderstander(config, work, model="m", chat=chat).understand("いつから？", [])
-    assert (u.category, u.fact_ids, u.flags, u.source) == (
-        "deep_question",
-        ("since",),
-        ("advice",),
-        "llm",
-    )
-    assert calls[0][0] == "m" and calls[0][1] is not None
+def test_main_label_follows_keyword_priority(llm):
+    raw = llm_reply([(["paraphrase", "empathy"], []), (["probe", "empathy"], ["since"])])
+    u = llm.parse(raw, ["断れないのがしんどいんですね。", "大変ですね、いつからですか？"])
+    a, b = u.classification.segments
+    assert (a.label, a.matched_labels) == (Label.EMPATHY, [Label.EMPATHY, Label.PARAPHRASE])
+    assert b.label == Label.PROBE
+    assert u.classification.label == Label.PROBE  # 発言全体も priority で決める
+    assert u.topics == [[], ["since"]] and u.source == "llm"
 
 
-def test_unknown_category_becomes_fallback(config, work):
-    u = LLMUnderstander(config, work).parse(
-        '{"category": "hello", "topics": [], "flags": [], "reason": ""}'
-    )
-    assert u.category == config.categories.fallback
+def test_unknown_values_are_dropped_and_other_is_not_mixed(llm):
+    raw = llm_reply([(["other", "empathy", "hello"], ["since", "nope"])])
+    u = llm.parse(raw, ["つらいですね。"])
+    assert u.classification.segments[0].matched_labels == [Label.EMPATHY]
+    assert u.topics == [["since"]]
+    u = llm.parse(llm_reply([([], [])]), ["うん。"])
+    assert u.classification.label == Label.OTHER
 
 
-def test_falls_back_to_keywords_when_llm_fails(config, work):
+def test_output_cut_off_in_reason_is_still_used(llm):
+    raw = llm_reply([(["probe"], ["since"])])
+    cut = raw[: raw.index('"reason"') + 13]
+    u = llm.parse(cut, ["いつからですか？"])
+    assert u.classification.label == Label.PROBE and u.reason == ""
+
+
+def test_wrong_number_of_sentences_falls_back_to_dictionary(config, work, keywords):
+    und = Understander(config, work, keywords, chat=lambda *a, **k: llm_reply([(["probe"], [])]))
+    u = und.understand("つらいですね。いつからですか？", [])
+    assert u.source == "fallback" and "文の数" in und.last_error
+
+
+def test_fallback_is_the_azile_dictionary(config, work, keywords):
     def broken(*a, **k):
         raise OSError("connection refused")
 
-    und = Understander(config, work, chat=broken)
-    u = und.understand("それはつらかったですね。", [])
-    assert u.source == "fallback" and u.category == "empathy"
-    assert "connection refused" in und.last_error
+    und = Understander(config, work, keywords, chat=broken)
+    text = "それはつらかったですね。上司に相談してみたらどうですか。"
+    u = und.understand(text, [])
+    assert u.source == "fallback" and "connection refused" in u.error
+    expected = Classifier(keywords).classify(text)
+    assert u.classification == expected and u.topics is None
 
 
-def test_output_cut_off_in_reason_is_still_used(config, work):
-    raw = '{"category": "deep_question", "topics": ["since"], "flags": [], "reason": "時期を'
-    u = LLMUnderstander(config, work).parse(raw)
-    assert (u.category, u.fact_ids, u.reason) == ("deep_question", ("since",), "")
+def test_ai_off_never_calls_chat(config, work, keywords):
+    def fail(*a, **k):
+        raise AssertionError("呼ばれてはいけない")
 
-
-def test_falls_back_on_broken_json(config, work):
-    und = Understander(config, work, chat=lambda *a, **k: "not json")
-    assert und.understand("いつからですか？", []).source == "fallback"
-
-
-@pytest.mark.parametrize(
-    ("text", "category", "facts", "flags"),
-    [
-        ("それはつらかったですね。", "empathy", (), ()),
-        ("いつ頃からですか？", "deep_question", ("since",), ()),
-        ("今はどんなお気持ちですか？", "open_question", ("feeling",), ()),
-        ("上司に相談したらいいと思います。", "other", ("boss", "others"), ("advice",)),
-        ("気にしすぎですよ。", "other", (), ("blame",)),
-    ],
-)
-def test_keyword_fallback(config, work, text, category, facts, flags):
-    u = KeywordUnderstander(config, work).understand(text, [])
-    assert (u.category, u.fact_ids, u.flags) == (category, facts, flags)
+    und = Understander(config, work, keywords, use_llm=False, chat=fail)
+    assert und.understand("なるほど。", []).source == "fallback"

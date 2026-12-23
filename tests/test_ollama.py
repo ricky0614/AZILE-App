@@ -24,7 +24,7 @@ def api(tmp_path):
 
 def test_chat_sends_schema(fake):
     out = llm.chat("gemma3:4b", [{"role": "user", "content": "x"}], schema={"type": "object"})
-    assert "deep_question" in out
+    assert "probe" in out
     assert fake.requests[-1]["format"] == {"type": "object"}
     assert fake.requests[-1]["options"]["temperature"] == 0
 

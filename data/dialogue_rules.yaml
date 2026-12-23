@@ -1,0 +1,47 @@
+# 相談者の状態変化ルール（担当: 対話設計）
+#
+# trust: 信頼度 0〜100 / emotion: 感情 -100〜100
+
+initial:
+  trust: 30
+  emotion: 0
+
+# ラベルごとの信頼度・感情の変化量
+effects:
+  empathy:    { trust: 10,  emotion: 10 }
+  paraphrase: { trust: 8,   emotion: 5 }
+  probe:      { trust: 5,   emotion: 0 }
+  advice:     { trust: 0,   emotion: 0 }
+  criticism:  { trust: -20, emotion: -25 }
+  other:      { trust: -2,  emotion: 0 }
+
+# 主ラベル以外に「共感・確認・掘り下げ」も含む発話へのおまけ（含まれるラベル1つごとに加算）
+# 例:「つらいですね。具体的にはどんなことが？」→ 主ラベル probe の +5 に、empathy 分のおまけ
+extra_label_bonus: { trust: 4, emotion: 4 }
+
+# 信頼関係ができる前の助言は逆効果（effects に加算される）
+early_advice:
+  trust_below: 60
+  effect: { trust: -10, emotion: -10 }
+
+# 返答文に感情の反応を添える閾値
+response_emotion_bands:
+  unsettled_below: -20
+  relieved_at_least: 20
+
+# 段階の判定（上から順に評価。各行の条件はすべて満たす必要がある）
+# resistant を2行に分け、信頼度の低下または強い不快感のどちらでも反発に入る。
+stages:
+  - stage: resistant
+    trust_below: 15
+  - stage: resistant
+    emotion_below: -60
+  - stage: honest
+    trust_at_least: 75
+    emotion_at_least: 20
+  - stage: opening_up
+    trust_at_least: 50
+  - stage: guarded
+
+# この往復数に達したら対話終了
+max_turns: 12

@@ -7,12 +7,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEFAULT_REPLY = json.dumps(
-    {
-        "category": "deep_question",
-        "topics": ["since"],
-        "flags": [],
-        "reason": "いつからか尋ねている",
-    }
+    {"segments": [{"labels": ["probe"], "topics": ["overtime"]}], "reason": "時期を尋ねている"}
 )
 
 

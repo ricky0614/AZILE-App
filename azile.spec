@@ -4,17 +4,22 @@
 # -*- mode: python ; coding: utf-8 -*-
 import sys
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
-hiddenimports = collect_submodules("webview")
+# janome の辞書（janome/sysdic/*.py）は、モジュールとして import されるだけでなく、
+# ファイルとしても直接読まれる（mmap）。そのため .py ファイルのままでも含める
+hiddenimports = collect_submodules("janome") + collect_submodules("webview")
+janome_files = collect_data_files("janome", include_py_files=True)
 
 a = Analysis(
     ["desktop/__main__.py"],
     pathex=["."],
     datas=[
-        ("config", "config"),  # カテゴリ・状態の変化・評価・入力の理解のルール
-        ("scenarios", "scenarios"),  # 相談者
+        ("data", "data"),  # AZILE のシナリオ・辞書・ルール（azile/knowledge.py が ../data を読む）
+        ("config", "config"),  # 入力の理解（AI）の設定
         ("desktop/web", "desktop/web"),  # 画面
+        ("ENGINE_SOURCE.txt", "."),
+        *janome_files,
     ],
     hiddenimports=hiddenimports,
     excludes=["tkinter", "streamlit", "pytest"],

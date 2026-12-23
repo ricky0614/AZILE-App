@@ -88,8 +88,8 @@ def selftest_ai(out: str | None = None, model: str = "gemma3:1b") -> int:
         report.update(
             seconds=round(time.monotonic() - started, 1),
             source=turn["source"],
-            category=turn["category"],
-            topics=turn["topics"],
+            label=turn["label"],
+            segments=turn["segments"],
             reason=turn["reason"],
             reply=turn["reply"],
             error=res["status"]["understanding_error"],

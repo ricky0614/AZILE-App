@@ -1,6 +1,6 @@
 # 本物の AI で「入力の理解」の正答率を測る（手動で実行）
 # GitHub の Actions タブ → understanding → Run workflow。モデル名を変えて比べられる。
-# カテゴリの説明や AI への指示（config/*.yaml）を直したときに使う。CPU だけなので数分かかる。
+# 正解は AZILE の分類・話題のケース。AI への説明（config/understanding.yaml）を直したときに使う。
 name: understanding
 
 on:

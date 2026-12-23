@@ -1,9 +1,10 @@
 # AIエージェント向けルール
 
-- このリポジトリは AZILE の「入力の理解を LLM、出力は事前に用意した文から選ぶ」版
-- **LLM に返答の文を作らせない。** LLM の役割は聞き手の発言の理解（カテゴリ・話題・観点）だけ
-- ルール（カテゴリ・状態の変化・評価・AI への指示）は `config/*.yaml`、相談者は `scenarios/*.yaml`。
-  プログラムに直接書かない。発話カテゴリと評価ルールは協議中で、仕様が届いたら YAML を差し替える
+- このリポジトリは AZILE の「入力の理解を AI（ローカル LLM）にする」版
+- **AI に返答の文を作らせない。** AI の役割は聞き手の発言の理解（文ごとのラベル・尋ねている事情）だけ
+- `azile/`・`data/`・`tests/engine/`・`ENGINE_SOURCE.txt` は AZILE 本体からの取り込み。**直接編集しない**。
+  AZILE 本体（ricky0614/AZILE）で直して `python scripts/sync_engine.py ../AZILE` で取り込む
+- AI へのラベルの説明・指示は `config/understanding.yaml`。AZILE の辞書の定義と同じ意味に保つ
   （手順: `docs/spec_change_guide.md`）
 - API の戻り値は JSON にできる dict にする。`app.js` で使う要素 id は `index.html` に置く
 - コミットは Conventional Commits 形式。秘密情報はコミットしない

@@ -1,0 +1,2 @@
+AZILE 本体から取り込んだエンジン・データの版（scripts/sync_engine.py が更新）
+23093eff419a11ec732e93afb35c4c5ce6293f08 2026-12-23 Merge pull request #66 from ricky0614/feat/abemasatoshi-background-facts

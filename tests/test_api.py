@@ -24,9 +24,16 @@ def api(tmp_path, fake):
     return Api(config_dir=tmp_path)
 
 
-def test_lists_scenarios_and_categories(api):
+def test_lists_scenarios_and_labels(api):
     assert len(api.list_scenarios()) == 3
-    assert [c["id"] for c in api.categories()][0] == "empathy"
+    assert {x["id"] for x in api.labels()} == {
+        "empathy",
+        "paraphrase",
+        "probe",
+        "advice",
+        "criticism",
+        "other",
+    }
 
 
 def test_dialogue_uses_llm_understanding(api, fake):
@@ -34,11 +41,11 @@ def test_dialogue_uses_llm_understanding(api, fake):
     assert status["opening"] and status["turns"] == []
     res = api.send("それはいつ頃からですか？")
     turn = res["turn"]
-    assert turn["source"] == "llm" and turn["category"] == "deep_question"
-    assert turn["category_name"] == "深掘り質問" and turn["reason"]
-    assert "4月" in turn["reply"]  # facts.since を選んで返す
+    assert turn["source"] == "llm" and turn["label"] == "probe" and turn["reason"]
+    assert turn["label_name"] == "掘り下げ質問"
+    assert turn["segments"][0]["labels"] == ["掘り下げ質問"] and turn["segments"][0]["topics"]
     sent = fake.requests[-1]
-    assert sent["path"] == "/api/chat" and sent["format"]["properties"]["category"]["enum"]
+    assert sent["path"] == "/api/chat" and sent["format"]["properties"]["segments"]
     result = api.evaluate()
     assert 0 <= result["evaluation"]["total"] <= result["evaluation"]["max_total"]
     assert len(result["history"]) == len(result["turns"]) + 1
@@ -49,7 +56,7 @@ def test_falls_back_when_ai_is_off(api, fake):
     api.llm_set(False)
     api.start("work_stress")
     res = api.send("それはつらかったですね。")
-    assert res["turn"]["source"] == "fallback" and res["turn"]["category"] == "empathy"
+    assert res["turn"]["source"] == "fallback" and res["turn"]["label"] == "empathy"
     assert not [r for r in fake.requests if r["path"] == "/api/chat"]
 
 

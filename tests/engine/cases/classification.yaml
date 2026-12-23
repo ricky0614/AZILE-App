@@ -1,0 +1,170 @@
+# 発話分類のテストケース（担当: テスト・評価）
+# キーワード辞書を変更したら pytest で全件通ることを確認する。
+# 新しい言い回しを見つけたら、ここにケースを追加していく。
+
+- text: それはつらかったですね。
+  label: empathy
+- text: 毎日遅くまで働いていて、大変なんですね。
+  label: empathy
+- text: つまり、仕事を断れないということですか。
+  label: paraphrase
+- text: 上司に頼まれると断れないんですね。
+  label: paraphrase
+- text: 具体的にはどんなことがあったんですか？
+  label: probe
+- text: いつからそう感じていますか？
+  label: probe
+- text: それは誰に言われたんですか？
+  label: probe
+- text: 上司に相談してみたらどうですか。
+  label: advice
+- text: もっと早く帰るようにしたほうがいいですよ。
+  label: advice
+- text: それはちょっと気にしすぎだと思います。
+  label: criticism
+- text: 仕事なんだから我慢しないと。
+  label: criticism
+- text: なるほど。
+  label: other
+
+# ---- 分類ルール定義（docs/classification_rules.md）で追加したケース ----
+# 共感・受容
+- text: 一人で抱えて、苦しかったでしょう。
+  label: empathy
+- text: ここまでよく頑張ってきましたね。
+  label: empathy
+- text: 話してくれてありがとうございます。
+  label: empathy
+- text: 先が見えないと不安になりますよね。
+  label: empathy
+# 確認・言い換え
+- text: 眠れない日が続いているわけですね。
+  label: paraphrase
+- text: 周りに迷惑をかけたくないと思っているのですね。
+  label: paraphrase
+- text: 要するに、相談できる人がいないと。
+  label: paraphrase
+# 掘り下げ質問
+- text: そのとき、どう感じましたか？
+  label: probe
+- text: 差し支えなければ、きっかけを教えてもらえますか。
+  label: probe
+- text: なんでそう思ったんですか
+  label: probe
+- text: それで、そのあとは？
+  label: probe
+# 助言
+- text: 少し休んでみてはどうでしょう。
+  label: advice
+- text: 嫌なら断ればいいよ。
+  label: advice
+- text: 一度病院に行くべきだと思います。
+  label: advice
+# 否定・批判
+- text: そんなことで悩むなんて甘えだよ。
+  label: criticism
+- text: それは言い訳でしょう。
+  label: criticism
+- text: みんなそうやって頑張ってるんだから。
+  label: criticism
+# その他（あいづち・挨拶など）
+- text: はい。
+  label: other
+- text: うんうん。
+  label: other
+- text: こんにちは。
+  label: other
+# 複数のラベルに当たる場合は priority の小さいほうを採用
+- text: つらかったですね。どうして休めなかったんですか？
+  label: probe
+- text: 大変でしたね。でも休んだほうがいいですよ。
+  label: advice
+- text: 上司に相談してみたらどうですか？
+  label: advice
+
+# ---- 発話分類部（classifier.py）の改良で正しく分類できるようになったケース ----
+# 否定形: 否定・批判の言葉を打ち消して、相手を受け止めている
+- text: 気にしすぎなんかじゃないですよ。
+  label: empathy
+- text: あなたのせいじゃないですよ。
+  label: empathy
+- text: それは甘えだとは思いません。
+  label: empathy
+# 反語（「〜じゃない？」「〜じゃないですか」）は否定・批判のまま
+- text: ちょっと気にしすぎじゃない？
+  label: criticism
+- text: それって甘えじゃないの
+  label: criticism
+# 「〜なくていい」は受容
+- text: 無理に頑張らなくていいんですよ。
+  label: empathy
+# 相談者の迷いの言い換えは助言にしない
+- text: 休むべきか迷っているんですね。
+  label: paraphrase
+# カタカナ・全角の表記ゆれ
+- text: ツラいですよね。
+  label: empathy
+- text: 具体的に教えてもらえますか？
+  label: probe
+# 活用形（janome で原形にして照合）
+- text: 悔しくて眠れなかったんですね。
+  label: empathy
+- text: 寂しくなりますよね。
+  label: empathy
+# 気持ちの言葉を打ち消す発話は共感ではなく否定・批判
+- text: そんなにつらくないでしょ。
+  label: criticism
+- text: 大変じゃないよ、普通のことだよ。
+  label: criticism
+- text: 別に疲れてないでしょ。
+  label: criticism
+# 離れた「ない」や問いかけは打ち消しにしない
+- text: つらいのは無理もないです。
+  label: empathy
+- text: つらくないですか？
+  label: empathy
+- text: それは？』
+  label: probe
+- text: 'それは?"'
+  label: probe
+- text: '「それは？」'
+  label: probe
+# ---- 実際の対話で見つかった誤分類（12/16）----
+# 相手の話を「〜ということですか」と確かめるのは掘り下げ質問ではなく言い換え
+- text: 何か喧嘩をしたりしたわけではない、ということですか。
+  label: paraphrase
+# 「？」がなくても質問の形で終わる文は掘り下げ質問
+- text: 普段は二人で帰っていたのですか。
+  label: probe
+- text: 最近眠れていますか。
+  label: probe
+- text: 周りの人には話しましたか。
+  label: probe
+- text: 相談できる人はいるのでしょうか。
+  label: probe
+# 疑問詞を使った質問は「どういうこと」でも掘り下げ質問のまま
+- text: 具体的にどういうことですか？
+  label: probe
+# あいづちは「ですか」「？」で終わっても質問ではない
+- text: そうですか。
+  label: other
+- text: そうなんですか？
+  label: other
+- text: なるほど、そうですか。
+  label: other
+# 文末の「〜たら？」は提案（助言）。「どうしたら？」は相談者の考えを聞く質問
+- text: 先生に相談したら？
+  label: advice
+- text: 少し休んだら?
+  label: advice
+- text: シフトを減らしてみればいいと思う。
+  label: advice
+- text: どうしたらいいと思いますか？
+  label: probe
+# 「〜んですね」だけで話の内容がなければあいづち
+- text: そうなんですね。
+  label: other
+- text: なるほど、そうなんですね。
+  label: other
+- text: 忙しそうなんですね。
+  label: paraphrase
