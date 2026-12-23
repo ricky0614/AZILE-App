@@ -1,0 +1,31 @@
+# 本物の AI で「入力の理解」の正答率を測る（手動で実行）
+# GitHub の Actions タブ → understanding → Run workflow。モデル名を変えて比べられる。
+# カテゴリの説明や AI への指示（config/*.yaml）を直したときに使う。CPU だけなので数分かかる。
+name: understanding
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: 使うモデル（例 gemma3:4b, qwen3:4b, gemma3:1b）
+        default: gemma3:4b
+
+jobs:
+  accuracy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: install Ollama
+        run: curl -fsSL https://ollama.com/install.sh | sh
+      - run: ollama pull "${{ inputs.model }}"
+      - name: check
+        run: python scripts/check_understanding.py --model "${{ inputs.model }}" | tee result.txt
+      - name: summary
+        run: |
+          echo "### ${{ inputs.model }}" >> "$GITHUB_STEP_SUMMARY"
+          tail -1 result.txt >> "$GITHUB_STEP_SUMMARY"

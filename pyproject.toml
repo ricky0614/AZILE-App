@@ -1,0 +1,18 @@
+[project]
+name = "azile-desktop"
+version = "0.1.0"
+description = "AZILE 傾聴トレーニングの配布用デスクトップアプリ"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+# azile/ と data/ は AZILE 本体からの取り込み（ここでは直さない）
+extend-exclude = ["build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

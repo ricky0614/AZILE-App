@@ -1,0 +1,38 @@
+# 相談者の状態の変化（仮決め）
+# ------------------------------------------------------------------
+# 信頼度 trust: 0〜100。高いほど、隠していた事情（シナリオの min_trust）を話す
+# 感情 emotion: -100（不快）〜 100（安心）
+
+initial: {trust: 20, emotion: -20}
+max_turns: 12
+
+# 段階。trust がこの値以上になると、その段階になる（上から順に判定）
+# 段階ごとに、シナリオの responses / stage_entry の文が切り替わる
+stages:
+  - {id: honest, name: 本音, min_trust: 60}
+  - {id: opening_up, name: 打ち明け, min_trust: 30}
+  - {id: guarded, name: 様子見, min_trust: 0}
+
+# 反発: 信頼度がここまで下がると心を閉ざす。recover まで戻ると元に戻る
+resistant: {id: resistant, name: 反発, enter_below: 5, recover_at: 25}
+
+# 同じカテゴリの発言が続くと効果を弱める（共感を繰り返すだけで信頼度が上がりすぎないように）
+# 2 回目は effect × 0.5、3 回目は × 0.25 …
+repeat_decay: 0.5
+
+# 補助の観点（understanding.yaml の flags）が付いた発言の、状態への追加の影響
+# stages を書くと、その段階のときだけ効く
+flag_effects:
+  blame: {trust: -12, emotion: -12}
+  advice: {trust: -6, emotion: -4, stages: [guarded, opening_up]}
+
+# 隠している事情を聞かれたが、まだ話せない（信頼度が足りない）ときの影響
+asked_too_early: {trust: -2, emotion: -2}
+
+# すでに話した事情をもう一度聞かれ、シナリオに short（短い答え）が無いときに前に付ける
+repeat_prefix: さっきも少し話したんですけど、
+
+# 感情の反応（シナリオの emotion_responses）を出す目安
+emotion_bands:
+  unsettled_below: -40   # これより低いと「まだ落ち着かない」系の文
+  relieved_at: 30        # これ以上に上がったとき「少し楽になった」系の文

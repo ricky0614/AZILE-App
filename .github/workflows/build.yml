@@ -1,0 +1,152 @@
+# テストと、Windows / Mac 用アプリ（zip）の自動ビルド
+# - push / PR ごと: テスト、両OSでビルドして動作確認（selftest）、zip を Actions の成果物に保存
+# - v で始まるタグ（例: v0.1.0）を push: さらに GitHub のリリースに zip を載せる
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write  # リリースの作成に使う
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
+      # 公式の配布元につながらないときに使う、Hugging Face のモデルが今もあるか
+      - name: check model mirrors
+        run: |
+          python - <<'PY'
+          import json, urllib.request
+          from azile_app.ollama import MIRRORS
+          for name, mirror in MIRRORS.items():
+              repo, quant = mirror.removeprefix("hf.co/").split(":")
+              with urllib.request.urlopen(f"https://huggingface.co/api/models/{repo}") as r:
+                  files = [s["rfilename"] for s in json.load(r)["siblings"]]
+              hits = [f for f in files if quant.lower() in f.lower() and f.endswith(".gguf")]
+              print(name, "->", hits)
+              assert hits, f"{mirror} がありません: {files}"
+          PY
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: AZILE-App-windows
+          - os: macos-latest  # Apple Silicon（M1 以降）の Mac 用
+            artifact: AZILE-App-macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-app.txt
+      - run: pip install -r requirements-app.txt
+      - run: pyinstaller azile.spec --noconfirm
+
+      # AI（Ollama）をアプリに同梱する。CPU / Mac の Metal で動く分だけ（モデルは含めない）
+      - name: bundle Ollama (Windows)
+        if: runner.os == 'Windows'
+        run: python scripts/fetch_ollama.py windows dist/AZILE-App/_internal/ollama
+      - name: bundle Ollama (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          python scripts/fetch_ollama.py macos dist/AZILE-App.app/Contents/Resources/ollama
+          codesign --force --sign - dist/AZILE-App.app
+          codesign --verify --verbose dist/AZILE-App.app
+
+      # できたアプリを画面なしで動かして、辞書・データ・画面のファイルが入っているか確かめる
+      - name: selftest (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\AZILE-App\AZILE-App.exe" -ArgumentList "--selftest","--selftest-out","selftest.json" -Wait -PassThru
+          Get-Content selftest.json
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: selftest (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          dist/AZILE-App.app/Contents/MacOS/AZILE-App --selftest --selftest-out selftest.json
+          cat selftest.json
+
+      # 同梱の AI を起動し、小さなモデル（約 300MB）を入れて言い換えまで通す
+      - name: selftest AI (Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          AZILE_DATA_DIR: ${{ runner.temp }}\azile-data
+        run: |
+          # -Wait は子プロセス（AI）の終了まで待ってしまうので、アプリ本体だけを待つ
+          $p = Start-Process -FilePath "dist\AZILE-App\AZILE-App.exe" -ArgumentList "--selftest-ai","--selftest-out","selftest-ai.json" -PassThru
+          if (-not $p.WaitForExit(1800000)) { $p.Kill(); exit 1 }
+          Get-Process ollama, llama-server -ErrorAction SilentlyContinue | Format-Table Id, ProcessName
+          Get-Content selftest-ai.json
+          if (Test-Path "$env:AZILE_DATA_DIR\ollama.log") { Get-Content "$env:AZILE_DATA_DIR\ollama.log" -Tail 40 }
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: selftest AI (macOS)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        env:
+          AZILE_DATA_DIR: ${{ runner.temp }}/azile-data
+        run: |
+          code=0
+          dist/AZILE-App.app/Contents/MacOS/AZILE-App --selftest-ai --selftest-out selftest-ai.json || code=$?
+          cat selftest-ai.json || true
+          tail -40 "$AZILE_DATA_DIR/ollama.log" || true
+          exit $code
+
+      - name: zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item docs\README.txt dist\AZILE-App\
+          Compress-Archive -Path dist\AZILE-App -DestinationPath ${{ matrix.artifact }}.zip
+      - name: zip (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p package
+          cp -R dist/AZILE-App.app package/
+          cp docs/README.txt package/
+          ditto -c -k --sequesterRsrc package ${{ matrix.artifact }}.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.zip
+          retention-days: 7  # 長期の配布は Releases（タグを付けたとき）で行う
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" artifacts/*/*.zip \
+            --repo "${GITHUB_REPOSITORY}" --title "AZILE-App ${GITHUB_REF_NAME}" \
+            --notes "Windows: AZILE-App-windows.zip / Mac（Apple Silicon）: AZILE-App-macos.zip。開き方は zip 内の README.txtを参照。"

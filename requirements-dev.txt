@@ -1,0 +1,4 @@
+# テスト・リント（ウィンドウなしで動く。pywebview は不要）
+-r requirements.txt
+pytest>=8.0
+ruff>=0.6

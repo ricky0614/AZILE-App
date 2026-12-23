@@ -1,0 +1,98 @@
+# 評価ルール（仮決め）
+# ------------------------------------------------------------------
+# 正式な仕様書が届いたら、このファイルを書き換える。
+#
+# ■ 条件（match）に書けるもの。複数書くと「すべて満たす」
+#   category: empathy           発言のカテゴリ（リストなら「どれか」）
+#   flag: advice                補助の観点（understanding.yaml の flags）が付いている
+#   no_flag: blame              その観点が付いていない
+#   stage: [guarded]            発言したときの相談者の段階（発言の直前）
+#   asked_topic: true           相談者の事情（シナリオの facts）について尋ねた
+#   revealed: true              この発言のあと、相談者が新しい事情を話した
+#   asked_too_early: true       まだ話せない事情を聞いた（信頼度が足りなかった）
+#
+# ■ 採点項目（criteria）の type
+#   count     条件に合う発言 1 つにつき points 点（max まで）
+#   revealed  相談者が話した事情の割合 × max
+#   trust     最後の信頼度 / 100 × max
+#   penalty   条件に合う発言 1 つにつき points 点を引く（総合点から。項目としては 0 点が最小）
+
+criteria:
+  - id: empathy
+    name: 共感
+    type: count
+    match: {category: empathy, no_flag: blame}
+    points: 10
+    max: 25
+  - id: deep_question
+    name: 深掘り
+    type: count
+    match: {category: deep_question}
+    points: 5
+    max: 20
+  - id: open_question
+    name: 問いかけ
+    type: count
+    match: {category: open_question}
+    points: 5
+    max: 15
+  - id: disclosure
+    name: 事情を引き出せた
+    type: revealed
+    max: 25
+  - id: relation
+    name: 信頼関係
+    type: trust
+    max: 15
+
+penalties:
+  - id: blame
+    name: 責める・否定する発言
+    match: {flag: blame}
+    points: 10
+  - id: early_advice
+    name: 早すぎる助言
+    match: {flag: advice, stage: [guarded, opening_up]}
+    points: 5
+
+# 発言ごとのコメント（振り返り画面で、その発言の下に出す）。上から順に、合うものをすべて出す
+turn_feedback:
+  - match: {flag: blame}
+    kind: improve
+    message: 責めたり否定したりする言い方は、相談者が心を閉ざす原因になります。
+  - match: {flag: advice, stage: [guarded, opening_up]}
+    kind: improve
+    message: 相談者が十分に話す前に助言しています。まずは気持ちや事情を聴きましょう。
+  - match: {asked_too_early: true}
+    kind: improve
+    message: まだ話しにくい事情を尋ねています。先に気持ちを受け止めて、信頼関係を築きましょう。
+  - match: {category: empathy, stage: [guarded], no_flag: blame}
+    kind: good
+    message: 相談者がまだ緊張している段階で、気持ちを受け止められています。
+  - match: {category: deep_question, revealed: true}
+    kind: good
+    message: 具体的に尋ねたことで、相談者が詳しい事情を話してくれました。
+  - match: {category: other, no_flag: advice}
+    kind: improve
+    message: 共感・深掘り質問・問いかけのどれにも当たらない発言です。相談者の話に沿って返しましょう。
+
+# 全体のコメント（評価画面の「良かった点」「改善点」）
+summary:
+  - when: {count: {category: empathy}, at_least: 2}
+    kind: good
+    message: 相談者の気持ちを受け止める発言ができています。
+  - when: {count: {category: empathy}, at_most: 0}
+    kind: improve
+    message: 共感の発言がありませんでした。相談者の気持ちを言葉にして返してみましょう。
+  - when: {count: {category: deep_question}, at_most: 0}
+    kind: improve
+    message: 具体的に尋ねる深掘り質問を入れると、相談者の事情が分かってきます。
+  - when: {count: {category: open_question}, at_least: 1}
+    kind: good
+    message: 相談者が自分の気持ちや望みを考えられるように問いかけています。
+  - when: {revealed_ratio: {at_least: 0.7}}
+    kind: good
+    message: 相談者が抱えている事情の多くを話してもらえました。
+  - when: {revealed_ratio: {at_most: 0.3}}
+    kind: improve
+    message: 相談者の事情をあまり聞けていません。信頼関係を築いてから、具体的に尋ねてみましょう。
