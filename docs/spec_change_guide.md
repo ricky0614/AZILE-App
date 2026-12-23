@@ -31,6 +31,23 @@ AZILE-App は、入力の理解（AI）以外を AZILE 本体と共有してい�
 4. 本物の AI で一致率を確かめる（`python scripts/check_understanding.py` か Actions の `understanding`）。
    正解は AZILE の `tests/cases/classification.yaml` と `scenario_topic_checks.yaml`
 
+## 尾鷲担当（対話状態: 信頼度・感情・段階）
+
+仕様書: 「仕様書: 対話状態（相談者の内部状態）モジュール」（基準 `23093ef`）
+
+| 仕様書の項目 | AZILE-App での扱い |
+| --- | --- |
+| 4.1 入力（文ごとの `label`・`matched_labels`、入力順の `segments`） | AI の出力をこの形にして渡す（`build_classification`）。`matched_labels` は keywords.yaml の priority 順、主ラベルはその先頭。AI が「その他」とほかのラベルを両方付けたときは、その他を外す |
+| 5. 設定値（`data/dialogue_rules.yaml`） | AZILE から取り込んだものをそのまま使う |
+| 6. 処理（`segment_states`・文ごとの丸め・その他の減点は発言 1 回で最大 1 回・早すぎる助言） | AZILE の `azile/dialogue.py` をそのまま使う。AppSession は AZILE の Session と同じく `segment_states` を呼ぶ |
+| 8. 計算例 14 件 | `tests/test_dialogue_state_spec.py` で、AI が付けたラベルを通して同じ結果になることを確認 |
+| 9. テスト | `tests/engine/test_dialogue.py`（取り込み）で確認 |
+| 11. 改善案 R1〜R5 | 未実装（チームの合意待ち）。AZILE 本体に入ったら取り込む |
+| 10. C-4（雑談の質問でも信頼度が上がる） | 辞書では掘り下げになる。AI はラベルの説明（掘り下げ＝相談者にもっと話してもらうための質問）に従うので、雑談の質問を「その他」にすることがある（AZILE と結果が変わりうる点） |
+
+対話状態の仕様が変わったときは、AZILE 本体で直して取り込み、§8 の計算例が変わっていれば
+`tests/test_dialogue_state_spec.py` の期待値も直す。
+
 ## AI への指示を改善したいとき
 
 `config/understanding.yaml` の `labels`（説明・例）と `prompt` を直し、一致率を比べます。
