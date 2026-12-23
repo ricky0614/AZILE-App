@@ -100,7 +100,10 @@ class LLMUnderstander:
 
     def parse(self, raw: str) -> Understanding:
         """LLM の出力（JSON）を Understanding にする。知らない id は捨てる。"""
-        data = json.loads(raw)
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = _salvage(raw)
         if not isinstance(data, dict):
             raise ValueError("LLM の出力が JSON オブジェクトではありません")
         category = str(data.get("category", ""))
@@ -115,6 +118,20 @@ class LLMUnderstander:
             reason=str(data.get("reason", ""))[:200],
             source="llm",
         )
+
+
+def _salvage(raw: str) -> dict:
+    """理由（reason）の途中で出力が切れたときは、その手前（カテゴリ・話題・観点）だけを使う。
+
+    スキーマで reason を最後に置いているので、判定に必要な部分は切れる前に出力されている。
+    """
+    cut = raw.rfind('"reason"')
+    if cut < 0:
+        raise ValueError("LLM の出力が JSON ではありません")
+    head = raw[:cut].rstrip().rstrip(",")
+    data = json.loads(head + "}")
+    data["reason"] = ""
+    return data
 
 
 class KeywordUnderstander:

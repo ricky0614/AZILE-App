@@ -77,6 +77,12 @@ def test_falls_back_to_keywords_when_llm_fails(config, work):
     assert "connection refused" in und.last_error
 
 
+def test_output_cut_off_in_reason_is_still_used(config, work):
+    raw = '{"category": "deep_question", "topics": ["since"], "flags": [], "reason": "時期を'
+    u = LLMUnderstander(config, work).parse(raw)
+    assert (u.category, u.fact_ids, u.reason) == ("deep_question", ("since",), "")
+
+
 def test_falls_back_on_broken_json(config, work):
     und = Understander(config, work, chat=lambda *a, **k: "not json")
     assert und.understand("いつからですか？", []).source == "fallback"
