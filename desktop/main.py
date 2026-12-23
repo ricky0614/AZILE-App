@@ -55,7 +55,7 @@ def selftest(out: str | None = None) -> int:
     return code
 
 
-def selftest_ai(out: str | None = None, model: str = "gemma3:270m") -> int:
+def selftest_ai(out: str | None = None, model: str = "gemma3:1b") -> int:
     """同梱の AI（Ollama）を起動し、小さなモデルで発言の理解を 1 回通す（ビルドの確認用）。"""
     import time
 

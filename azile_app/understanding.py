@@ -71,9 +71,9 @@ class LLMUnderstander:
         ]
 
     def schema(self) -> dict:
-        def str_list(values: list[str]) -> dict:
+        def str_list(values: list[str]) -> dict:  # 同じ値を繰り返し続けないよう個数を制限
             item = {"type": "string", "enum": values} if values else {"type": "string"}
-            return {"type": "array", "items": item}
+            return {"type": "array", "items": item, "maxItems": 3}
 
         return {
             "type": "object",
